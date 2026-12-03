@@ -1,4 +1,12 @@
-numpy>=1.26,<3
-scipy>=1.12,<2
-matplotlib>=3.8,<4
-jupyter>=1,<2
+# Standalone solver (dyke_sim.py) and verification notebook.
+# Versions below are the ones the notebook was executed with; newer releases should also work.
+numpy>=1.26
+scipy>=1.12
+matplotlib>=3.8
+# only needed to open / re-run verification.ipynb
+notebook>=7
+nbformat>=5
+ipykernel>=6
+
+# Optional: desktop (matplotlib) version in desktop/dyke_diffusion.py needs only numpy, scipy, matplotlib.
+# The browser app needs none of these: it loads Pyodide 0.26.4 (bundled NumPy 1.26.4, SciPy 1.12.0) from jsDelivr.

@@ -1,16 +1,125 @@
-# Dyke thermal laboratory
-[Run the browser application](https://lilli-true.github.io/dyke-thermal-simulator/)
+# Dyke thermal simulator
 
-Investigate how dyke geometry and temperature influence conductive heat exchange with an existing magma chamber. Click the map to set the dyke center, adjust six sliders, run, then play or scrub through 3,000 years. Compare chamber mean temperatures between runs and select gradient magnitude (°C/km).
+**Live app: https://lilli-true.github.io/dyke-thermal-simulator/**
 
-## Model
-The homogeneous 2-D heat equation is T_t = k(T_xx + T_zz), with k = 10^-6 m²/s = 0.0000315576 km²/year. The 12 × 9 km domain has 96 × 72 cell centers, 125 m spacing, insulated outer faces, an elliptical chamber and rectangular dyke. Dyke temperature overrides chamber temperature at overlapping cells at emplacement. Backward Euler solves the centered finite-difference Laplacian using its discrete cosine eigenbasis (SciPy FFT); step doubling controls local maximum temperature error to 0.35 °C. Two half steps are accepted. The gradient is computed by finite differences. Constant diffusivity, no advection, latent heat, or ongoing recharge; boundaries are artificial and narrow dykes are grid limited. The chamber mean uses the original fixed chamber footprint, including overlapping dyke cells.
+An interactive 2D model of heat diffusion from a magma dyke intruding into host rock above a magma chamber, including
+repeated **plume recharge** of the chamber. The numerical solver is written in Python and runs **directly in the
+browser** (Pyodide inside a Web Worker, so the page stays responsive). There is no backend.
 
-## Reproduce
-Browser: Pyodide 0.27.7, its bundled NumPy and SciPy packages (versions resolved by that release); no backend. Internet required to load runtime from jsDelivr. Local: Python 3.11+; `pip install -r requirements.txt`, `python solver.py`, and `jupyter notebook verification.ipynb`. No external data required. Default example: dip 75°, width 0.5 km, length 4 km, center (6, 4.8) km, dyke/chamber/host 1200/900/300 °C. Expected chamber mean approximately 933.58 °C initially and 787.05 °C at 3000 years (141 accepted adaptive steps, zero rejected in local test). Initial mean exceeds 900 because of overlapping dyke cells. Cooling does not rule out localized heating.
+Course: GPGN 436/536 final project (parabolic PDEs).
+
+## Problem and model
+
+Heat conduction in a homogeneous rock with thermal diffusivity kappa:
+
+```
+dT/dt = kappa * ( d2T/dx2 + d2T/dz2 )  +  S(x, z, t)
+```
+
+* Domain 30 km x 20 km (x horizontal, z depth), elliptical chamber (10 x 4 km), dyke of user-chosen position, angle
+  (0-360 deg), width and length.
+* **Spatial gradient:** non-uniform (stretched) grid, 0.2 km spacing in the core around chamber and dyke growing by
+  15 % per cell toward the edges. Finite differences use the 3-point formula for non-uniform spacing.
+* **Time stepping (theta method):** implicit backward Euler (default), Crank-Nicolson, or explicit FTCS, with
+  **adaptive** steps (dt grows while the largest change per step is small and is cut, with the step redone, when it is
+  too large) or a user-fixed dt. Sparse LU factorisations are cached per step size. The app reports the stability
+  number r = kappa*dt/dx^2 and the explicit stability limit; an explicit run above the limit blows up and is flagged.
+* **Boundary conditions** per edge: fixed temperature or insulating (zero flux).
+* **Host rock types** (granite, basalt, gneiss, sandstone, limestone, shale, quartzite, rock salt) set kappa
+  (typical textbook values, approximate; one kappa is used for the whole domain).
+* **Plume recharge:** during user-defined events the chamber (and an optional feeder conduit below it) is pulled toward
+  the recharge magma temperature, `S = lambda * f * (T_recharge - T)`. Settings: recharge temperature, number of
+  events, first event time, duration, recurrence interval, mixing rate lambda, conduit on/off and width. Time steps never
+  straddle an event boundary.
+* Outputs: animated temperature field with contours (units: deg C, km, years), dyke/chamber/transect cards, chamber
+  mean temperature for every run, dt versus time with the explicit stability limit, dyke and chamber mean temperature,
+  and a temperature profile across the dyke.
+
+Not modelled: advection/convection, latent heat, temperature-dependent properties, magma mechanics. Boundaries are
+artificial; very narrow dykes are limited by the grid (initial state is sub-sampled so heat content is conserved).
+
+## Run it
+
+**Online:** open the link above. The first load downloads Pyodide and SciPy (a few seconds) and then runs a default
+simulation automatically. Internet access is required to load the runtime from jsDelivr.
+
+**Locally (browser app):**
+
+```bash
+python -m http.server 8000
+# open http://localhost:8000
+```
+
+(It will not work from `file://` because the worker fetches `dyke_sim.py`.)
+
+**Locally (solver only):**
+
+```bash
+pip install -r requirements.txt
+python -c "import dyke_sim as d; r = d.simulate(d.default_params()); print(r['hist_c'][-1])"
+jupyter notebook verification.ipynb
+```
+
+## Usage
+
+1. In the setup panel click and drag to place the dyke (press at its base, drag toward the tip), or use the sliders.
+2. Choose rock type, temperatures, boundary conditions, time-stepping options and recharge events.
+3. Press **Run simulation**. Use Play/Pause, Reset and the time slider to move through the years; the Speed slider
+   defaults to 2x. Changing settings requires a new run; chamber curves from earlier runs stay on the first chart.
+
+## Working example and expected results
+
+Defaults (granite, dyke 200 m wide, 10 km long, 90 deg, base at x = 15, z = 12.5 km; dyke / chamber / host
+1200 / 800 / 15 deg C; fixed-temperature edges; implicit adaptive; recharge 1250 deg C, 3 events of 5 kyr starting at
+40 kyr every 50 kyr, mixing rate 0.5 per kyr, 1 km conduit; 200 kyr run). Expected chamber mean temperature:
+
+| t (kyr) | 0 | 30 | 44 | 60 | 100 | 199.9 |
+|---|---|---|---|---|---|---|
+| T (deg C) | 782.68 | 479.41 | 1074.25 | 921.52 | 1084.01 | 823.13 |
+
+with 318 adaptive steps, dt growing from 0.5 yr to about 4100 yr and 27 matrix factorisations (also printed by the last
+cell of `verification.ipynb`). Without recharge (untick "Enable recharge events") the same run takes 124 steps.
+
+## Verification
+
+`verification.ipynb` (saved with outputs) imports `dyke_sim.py`, the same module the web worker loads, and compares
+it with the analytical erf solution for a thick vertical dyke cooling in a homogeneous medium. It reports RMSE and
+maximum error, convergence with grid spacing (observed order about 2.9 on the coarse grids) and with time step
+(observed order about 0.96, first order as expected for backward Euler), the adaptive-step behaviour, and discusses
+limitations.
+
+## Repository layout
+
+| file | purpose |
+|---|---|
+| `dyke_sim.py` | standalone numerical simulation (grid, operators, boundary conditions, recharge, time stepping) |
+| `index.html`, `app.js` | browser user interface |
+| `worker.js` | Web Worker that loads Pyodide and runs `dyke_sim.py` |
+| `verification.ipynb` | analytical verification with outputs |
+| `requirements.txt` | Python dependencies for the solver and notebook |
+| `.github/workflows/pages.yml` | GitHub Actions workflow that deploys the site to GitHub Pages |
+| `desktop/dyke_diffusion.py` | earlier desktop (matplotlib) version of the model |
 
 ## Deployment
-Settings → Pages → Source: GitHub Actions. The workflow `.github/workflows/pages.yml` publishes the four application files on pushes to main. The verification notebook imports solver.py, the same module loaded by the Web Worker.
 
-## AI and references
-OpenAI ChatGPT assisted in drafting the Python solver, browser UI, worker, deployment and verification notebook. The student must review and understand the implementation and independently interpret the results. Course reference: [Parabolic PDEs notebook](https://github.com/jinwar/GeophysicsComputing_GPGN436536/blob/main/05_Parabolic_PDEs.ipynb) (not directly copied or verified against its coding style). [SciPy DCT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.fft.dctn.html); [Pyodide](https://pyodide.org/en/stable/); [GitHub Pages](https://docs.github.com/en/pages).
+Settings > Pages > Source: **GitHub Actions**. The workflow copies `index.html`, `app.js`, `worker.js` and `dyke_sim.py`
+into a site folder and deploys it on every push to `main`. The solver exists once in the repository, so the notebook
+and the website always test and run the same code.
+
+Dependency versions in the browser: Pyodide 0.26.4 (jsDelivr CDN) with its bundled NumPy 1.26.4 and SciPy 1.12.0.
+
+## Version history
+
+The repository history is preserved. The first version of the project (before the current solver and interface) is
+tagged `v1-initial`; to compare or roll back, use `git diff v1-initial` or `git revert` the latest commits.
+
+## AI use and references
+
+AI tools: Claude (Anthropic), through Claude Code, was used to help write and debug the Python solver, the browser
+interface, the worker integration, the deployment workflow and the verification notebook. An earlier version of the
+project was drafted with ChatGPT (OpenAI). The author reviewed the code and is responsible for the scientific
+correctness and interpretation of the results.
+
+References: course notebook *05 Parabolic PDEs* (GPGN 436/536, Colorado School of Mines) for the finite-difference and
+implicit time-stepping approach; Pyodide (https://pyodide.org); NumPy and SciPy (sparse LU, special functions);
+typical rock thermal diffusivities from standard geophysics textbooks (approximate values, not site specific).
