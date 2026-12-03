@@ -1,4 +1,32 @@
-importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js');
-const ready=(async()=>{const py=await loadPyodide();await py.loadPackage(['numpy','scipy']);const r=await fetch('solver.py');if(!r.ok)throw Error('Cannot load solver.py');py.FS.writeFile('solver.py',await r.text());return py;})();
-ready.then(()=>postMessage({ready:true})).catch(e=>postMessage({error:String(e)}));
-onmessage=async({data})=>{try{const py=await ready;py.globals.set('params_json',JSON.stringify(data));const result=await py.runPythonAsync('import json\nfrom solver import simulate\njson.dumps(simulate(json.loads(params_json)))');postMessage({result:JSON.parse(result)});}catch(e){postMessage({error:String(e)});}};
+// Web Worker: runs the Python solver (dyke_sim.py) in Pyodide so the page stays responsive.
+importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
+
+let py = null, sim = null;
+
+async function init() {
+  postMessage({ type: 'status', msg: 'Loading Python (Pyodide)…' });
+  py = await loadPyodide();
+  postMessage({ type: 'status', msg: 'Loading numpy and scipy…' });
+  await py.loadPackage(['numpy', 'scipy']);
+  const src = await (await fetch('dyke_sim.py')).text();
+  py.FS.writeFile('dyke_sim.py', src);
+  sim = py.pyimport('dyke_sim');
+  postMessage({ type: 'ready' });
+}
+const ready = init().catch(err => postMessage({ type: 'error', msg: 'Pyodide failed to load: ' + err }));
+
+onmessage = async (e) => {
+  await ready;
+  if (!sim || e.data.type !== 'run') return;
+  try {
+    const progress = (frac, t, dt) => postMessage({ type: 'progress', frac, t, dt });
+    const metaStr = sim.run_for_web(JSON.stringify(e.data.params), progress);
+    const proxy = sim.get_frames();
+    const pb = proxy.getBuffer();
+    const frames = pb.data.slice();          // copy out of the WASM heap (Float32Array)
+    pb.release(); proxy.destroy();
+    postMessage({ type: 'result', meta: JSON.parse(metaStr), frames }, [frames.buffer]);
+  } catch (err) {
+    postMessage({ type: 'error', msg: String(err) });
+  }
+};

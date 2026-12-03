@@ -1,3 +1,138 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dyke thermal laboratory</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101b25;color:#edf3f7;font:15px system-ui}header,main,footer{max-width:1450px;margin:auto;padding:18px}h1{margin:4px 0}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0}small{color:#b5c6d2}main{display:grid;grid-template-columns:minmax(300px, .85fr) minmax(420px,1.5fr);gap:16px}section{background:#192936;border:1px solid #344958;border-radius:12px;padding:16px;min-width:0}label{display:block;margin:7px 0}input[type=range]{width:100%;accent-color:#f0a55c}button,select{background:#e8ad70;color:#14202a;border:0;border-radius:6px;padding:10px;font-weight:bold;cursor:pointer}button:disabled{opacity:.4;cursor:default}canvas{width:100%;display:block;background:#101b25;border-radius:5px}#map{cursor:crosshair}.legend{height:12px;background:linear-gradient(90deg,#172653,#4c337c,#b84760,#f49a45,#fff0ae);margin-top:8px}.ends,.bar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.bar{justify-content:flex-start;margin:10px 0}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.metrics div{background:#101b25;padding:10px;border-radius:6px}.metrics strong{display:block;font-size:20px}#status{color:#f0c18d;min-height:24px}a{color:#f0c18d}#controls{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#play{min-width:105px}#run{background:#72d5c5;width:100%}#runs{font-size:13px;max-height:130px;overflow:auto} @media(max-width:850px){main{grid-template-columns:1fr}}
-</style></head><body><header><small>GPGN 436/536 · Geophysical computing</small><h1>Dyke thermal laboratory</h1><p>Conductive heat transfer between a dyke, magma chamber and host rock · 0–3,000 years</p></header><main><section><h2>01 / Configure intrusion</h2><small>Adjust parameters, then click the map to position the dyke. Dip is measured clockwise from horizontal.</small><div id="controls"></div><p id="center"></p><button id="run" disabled>Run simulation</button><p id="status" role="status">Loading Python runtime…</p><h2>02 / Compare chamber temperatures</h2><canvas id="chart" width="500" height="260"></canvas><p id="stats"></p><div id="runs"></div><button id="clear">Clear comparisons</button></section><section><h2>03 / Thermal evolution</h2><div class="bar"><select id="mode"><option value="fields">Temperature (°C)</option><option value="gradient">Gradient magnitude (°C/km)</option></select><button id="preview">Edit / preview geometry</button></div><canvas id="map" width="600" height="480"></canvas><div class="legend"></div><div class="ends"><span id="lo"></span><span id="hi"></span></div><div class="bar"><button id="first" disabled>⏮</button><button id="prev" disabled>◀ Frame</button><button id="play" disabled>▶ Play</button><button id="next" disabled>Frame ▶</button><button id="last" disabled>⏭</button><label>Speed <select id="speed"><option value="240">0.5×</option><option value="120" selected>1×</option><option value="60">2×</option><option value="30">4×</option></select></label></div><input id="time" aria-label="Simulation year" type="range" min="0" max="90" value="0" disabled><div class="ends"><strong id="year">Initial geometry</strong><small>0–3,000 years</small></div><div class="metrics"><div><small>Chamber mean</small><strong id="mean">—</strong></div><div><small>Change since year 0</small><strong id="delta">—</strong></div><div><small>Peak temperature</small><strong id="peak">—</strong></div></div><small>White dashed: original chamber. Cyan: dyke. Gradient scale is fixed throughout each run. Click Edit to return to the initial geometry.</small></section></main><footer><p>∂T/∂t = κ(∂²T/∂x² + ∂²T/∂z²). κ = 10⁻⁶ m²/s; insulated boundaries; instantaneous emplacement; no convection or latent heat.</p><a href="https://github.com/lilli-true/dyke-thermal-simulator">Source and verification notebook</a></footer><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dyke intrusion thermal model</title>
+<style>
+  :root { --bg:#1b1b1d; --panel:#242427; --line:#3a3a40; --txt:#dcdad2; --dim:#9a988f; --acc:#e8683a; --ok:#5fd08a; --warn:#f0b040; --bad:#ff6a5f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif; }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header small { color:var(--dim); }
+  main { max-width:1500px; margin:0 auto; padding:16px 24px 40px; }
+  .layout { display:grid; grid-template-columns:450px minmax(0,1fr); gap:24px; align-items:start; }
+  .side { display:flex; flex-direction:column; gap:14px; position:sticky; top:8px; max-height:calc(100vh - 16px); overflow-y:auto; padding-right:6px; }
+  .box { background:var(--panel); border-radius:10px; padding:10px 12px; }
+  @media (max-width:1000px){ .layout{ grid-template-columns:1fr; } .side{ position:static; max-height:none; } }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+  .grid3 { display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:24px; }
+  @media (max-width:900px){ .grid2,.grid3{ grid-template-columns:1fr; } }
+  figure { margin:0; }
+  figcaption, .cap { color:var(--dim); font-size:13px; margin-bottom:6px; }
+  canvas { width:100%; height:auto; display:block; background:#161618; border-radius:10px; }
+  #cvBar { height:28px; background:none; margin-top:6px; }
+  .hint { color:var(--dim); font-size:12px; margin-top:4px; }
+  .playbar { display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap; }
+  button, select, input[type=number] { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:7px 14px; font:inherit; }
+  button { cursor:pointer; } button:hover:not(:disabled) { border-color:var(--dim); } button:disabled { opacity:.5; cursor:default; }
+  button.run { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  #tslider { flex:1; min-width:200px; } #tlabel { min-width:90px; text-align:right; font-weight:600; }
+  .row { display:grid; grid-template-columns:118px 1fr 72px; gap:10px; align-items:center; margin:3px 0; }
+  .row.sel { grid-template-columns:118px 1fr; }
+  .row label { color:var(--dim); } .row .val { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .row select { width:100%; padding:6px 10px; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .sub { color:var(--dim); font-size:12px; margin:8px 0 4px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
+  .card { background:var(--panel); border-radius:10px; padding:12px 14px; }
+  .card .k { color:var(--dim); font-size:12px; min-height:34px; } .card .v { font-size:22px; font-weight:600; } .card .n { font-size:12px; margin-top:2px; color:var(--dim); }
+  .ok { color:var(--ok) !important; } .warn { color:var(--warn) !important; } .bad { color:var(--bad) !important; }
+  .charts { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width:900px){ .charts{ grid-template-columns:1fr; } }
+  #status { color:var(--dim); } #banner { display:none; background:#4a1d1a; border:1px solid var(--bad); color:#ffd7d3; padding:8px 12px; border-radius:8px; margin:8px 0; }
+  #legend { font-size:11px; color:var(--dim); margin-top:4px; } #legend span { display:inline-block; margin-right:12px; }
+  #progress { height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin-top:6px; } #progress div { height:100%; width:0; background:var(--acc); }
+  footer { color:var(--dim); font-size:12px; margin-top:28px; border-top:1px solid var(--line); padding-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dyke intrusion thermal model</h1>
+  <small>2D heat equation T<sub>t</sub> = κ(T<sub>xx</sub> + T<sub>zz</sub>) · implicit / adaptive time steps · stretched grid · Python in your browser (Pyodide worker)</small>
+</header>
+<main>
+  <div class="layout">
+    <!-- LEFT: all user inputs -->
+    <aside class="side">
+      <figure>
+        <figcaption>Setup: domain and boundary conditions (updates live) — click &amp; drag to place the dyke</figcaption>
+        <canvas id="cvSetup" width="640" height="420"></canvas>
+        <div class="hint">Press at the dyke base, drag toward the tip: sets base point, angle (0–360°) and length. Dotted box = fine-grid core.</div>
+      </figure>
+      <div class="box" id="colGeom"><div class="cap">Geometry and temperatures (re-run to apply)</div></div>
+      <div class="box" id="colRch">
+        <div class="cap">Plume recharge of the chamber (re-run to apply)</div>
+        <label style="display:block;margin-bottom:4px"><input type="checkbox" id="chkRch" checked> Enable recharge events</label>
+      </div>
+      <div class="box" id="colBC">
+        <div class="cap">Boundary conditions (re-run to apply)</div>
+        <div class="row sel"><label>Top edge</label><select id="bcTop"></select></div>
+        <div class="row sel"><label>Side edges</label><select id="bcSides"></select></div>
+        <div class="row sel"><label>Bottom edge</label><select id="bcBottom"></select></div>
+      </div>
+      <div class="box" id="colTime">
+        <div class="cap">Time stepping (re-run to apply)</div>
+        <div class="row sel"><label>Scheme</label><select id="scheme">
+          <option value="implicit">Implicit (backward Euler)</option>
+          <option value="crank-nicolson">Crank–Nicolson</option>
+          <option value="explicit">Explicit (FTCS)</option></select></div>
+        <div class="row sel"><label>Step size</label><select id="stepMode">
+          <option value="adaptive">Adaptive</option><option value="fixed">Fixed Δt</option></select></div>
+        <div class="row sel"><label>Frame spacing</label><select id="frames">
+          <option value="log">Logarithmic in time</option><option value="linear">Linear in time</option></select></div>
+        <div id="timeSliders"></div>
+        <div class="sub" id="schemeNote"></div>
+      </div>
+      <div class="box">
+        <div class="cap">Display</div>
+        <div id="dispSliders"></div>
+        <label style="display:block;margin-top:6px"><input type="checkbox" id="chkCont" checked>
+          Contours at <input type="number" id="lvl1" value="200" style="width:64px"> and <input type="number" id="lvl2" value="1000" style="width:64px"> °C</label>
+      </div>
+      <button id="btnRun" class="run" disabled style="width:100%;padding:10px">Run simulation</button>
+    </aside>
+
+    <!-- RIGHT: results -->
+    <div class="results">
+      <figure>
+        <figcaption>Temperature (°C) — depth increases downward</figcaption>
+        <canvas id="cvHeat" width="640" height="420"></canvas>
+        <canvas id="cvBar" width="640" height="28"></canvas>
+      </figure>
+      <div class="playbar">
+        <button id="btnPlay" disabled>▶ Play</button>
+        <button id="btnReset" disabled>⟲ Reset</button>
+        <input id="tslider" type="range" min="0" max="160" step="1" value="0" disabled>
+        <span id="tlabel">0.0 yr</span>
+      </div>
+      <div id="status">Starting…</div>
+      <div id="progress"><div></div></div>
+      <div id="banner"></div>
+
+      <section class="cards">
+        <div class="card"><div class="k">Dyke midpoint temp</div><div class="v" id="cDyke">–</div><div class="n" id="cDykeN"></div></div>
+        <div class="card"><div class="k">Chamber center temp</div><div class="v" id="cCh">–</div><div class="n" id="cChN"></div></div>
+        <div class="card"><div class="k" id="cWk">Width above 200 °C across dyke midpoint</div><div class="v" id="cW">–</div><div class="n"></div></div>
+        <div class="card"><div class="k">Stability r = κΔt/Δx²</div><div class="v" id="cR">–</div><div class="n" id="cRN"></div></div>
+        <div class="card"><div class="k">Plume recharge</div><div class="v" id="cRch">-</div><div class="n" id="cRchN"></div></div>
+        <div class="card"><div class="k">Time step</div><div class="v" id="cDt">–</div><div class="n" id="cDtN"></div></div>
+      </section>
+
+      <section class="charts">
+        <div><div class="cap">Chamber mean temperature vs time (one line per run)</div><canvas id="ch1" width="560" height="280"></canvas><div id="legend"></div>
+          <button id="btnClear" style="margin-top:6px;padding:3px 10px">Clear runs</button></div>
+        <div><div class="cap">Time step Δt vs time (adaptive steps grow as heat spreads)</div><canvas id="ch2" width="560" height="280"></canvas></div>
+        <div><div class="cap">Dyke and chamber mean temperature vs time (this run)</div><canvas id="ch3" width="560" height="280"></canvas></div>
+        <div><div class="cap">Temperature profile across the dyke at mid-length (current time)</div><canvas id="ch4" width="560" height="280"></canvas></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>Solver: <code>dyke_sim.py</code> (numpy/scipy, standalone) running in Pyodide inside a Web Worker. Rock diffusivities are typical textbook values (approximate); one κ is used for the whole domain.
+  Serve this folder over HTTP (e.g. <code>python -m http.server</code>) — it will not run from file://.</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
