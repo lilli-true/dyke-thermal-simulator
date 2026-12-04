@@ -1,7 +1,7 @@
-// User interface for the dyke thermal model. All numerics are done in dyke_sim.py (Pyodide, Web Worker).
+// User interface for the dyke thermal model. All numerics are done in the solver/ package (Pyodide, Web Worker).
 'use strict';
 
-// ---------- constants (must match dyke_sim.py) ----------
+// ---------- constants (must match solver/parameters.py) ----------
 const XMAX = 30, ZMAX = 20, XCORE = [7, 23], ZCORE = [0, 17];
 const CH = { cx: 15, cz: 14.5, rx: 5, rz: 2 };
 const ROCKS = { Granite: 1.2, Basalt: 0.7, Gneiss: 1.3, Sandstone: 1.1, Limestone: 0.9, Shale: 0.5, Quartzite: 2.0, 'Rock salt': 3.0 };

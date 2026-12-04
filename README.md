@@ -50,13 +50,13 @@ python -m http.server 8000
 # open http://localhost:8000
 ```
 
-(It will not work from `file://` because the worker fetches `dyke_sim.py`.)
+(It will not work from `file://` because the worker fetches the Python files in `solver/`.)
 
 **Locally (solver only):**
 
 ```bash
 pip install -r requirements.txt
-python -c "import dyke_sim as d; r = d.simulate(d.default_params()); print(r['hist_c'][-1])"
+python -c "import solver; r = solver.simulate(solver.default_params()); print(r['hist_c'][-1])"
 jupyter notebook verification.ipynb
 ```
 
@@ -82,7 +82,7 @@ cell of `verification.ipynb`). Without recharge (untick "Enable recharge events"
 
 ## Verification
 
-`verification.ipynb` (saved with outputs) imports `dyke_sim.py`, the same module the web worker loads, and compares
+`verification.ipynb` (saved with outputs) imports the `solver` package, the same code the web worker loads, and compares
 it with the analytical erf solution for a thick vertical dyke cooling in a homogeneous medium. It reports RMSE and
 maximum error, convergence with grid spacing (observed order about 2.9 on the coarse grids) and with time step
 (observed order about 0.96, first order as expected for backward Euler), the adaptive-step behaviour, and discusses
@@ -92,9 +92,11 @@ limitations.
 
 | file | purpose |
 |---|---|
-| `dyke_sim.py` | standalone numerical simulation (grid, operators, boundary conditions, recharge, time stepping) |
+| `solver/` | **the numerical solver** as a small Python package: `parameters.py`, `grid.py`, `operators.py`, `geometry.py`, `timestepping.py`, `driver.py` (+ `web.py` glue). Start with `solver/WALKTHROUGH.md` |
+| `solver/WALKTHROUGH.md` | step-by-step explanation of what the solver does (for presenting) |
+| `solver/walkthrough.ipynb` | runnable demos of each idea: grid, operator, initial state, time steps, stability, adaptive steps |
 | `index.html`, `app.js` | browser user interface |
-| `worker.js` | Web Worker that loads Pyodide and runs `dyke_sim.py` |
+| `worker.js` | Web Worker that loads Pyodide and runs the `solver` package |
 | `verification.ipynb` | analytical verification with outputs |
 | `requirements.txt` | Python dependencies for the solver and notebook |
 | `.github/workflows/pages.yml` | GitHub Actions workflow that deploys the site to GitHub Pages |
@@ -102,9 +104,9 @@ limitations.
 
 ## Deployment
 
-Settings > Pages > Source: **GitHub Actions**. The workflow copies `index.html`, `app.js`, `worker.js` and `dyke_sim.py`
-into a site folder and deploys it on every push to `main`. The solver exists once in the repository, so the notebook
-and the website always test and run the same code.
+Settings > Pages > Source: **GitHub Actions**. The workflow copies `index.html`, `app.js`, `worker.js` and the `solver/*.py`
+modules into a site folder and deploys it on every push to `main`. The solver exists once in the repository, so the
+notebooks and the website always test and run the same code.
 
 Dependency versions in the browser: Pyodide 0.26.4 (jsDelivr CDN) with its bundled NumPy 1.26.4 and SciPy 1.12.0.
 
