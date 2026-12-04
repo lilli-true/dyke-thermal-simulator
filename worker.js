@@ -1,8 +1,5 @@
-// Web Worker: runs the Python solver (the solver/ package) in Pyodide so the page stays responsive.
+// Web Worker: runs the Python solver (solver.py) in Pyodide so the page stays responsive.
 importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
-
-// Python modules of the solver package; keep in sync with the solver/ folder and the Pages workflow.
-const SOLVER_FILES = ['__init__.py', 'parameters.py', 'grid.py', 'operators.py', 'geometry.py', 'timestepping.py', 'driver.py', 'web.py'];
 
 let py = null, sim = null;
 
@@ -11,11 +8,8 @@ async function init() {
   py = await loadPyodide();
   postMessage({ type: 'status', msg: 'Loading numpy and scipy…' });
   await py.loadPackage(['numpy', 'scipy']);
-  py.FS.mkdir('solver');
-  for (const f of SOLVER_FILES) {            // the solver is a small Python package (see solver/WALKTHROUGH.md)
-    py.FS.writeFile('solver/' + f, await (await fetch('solver/' + f)).text());
-  }
-  sim = py.pyimport('solver.web');
+  py.FS.writeFile('solver.py', await (await fetch('solver.py')).text());   // single-file solver (see SOLVER_WALKTHROUGH.md)
+  sim = py.pyimport('solver');
   postMessage({ type: 'ready' });
 }
 const ready = init().catch(err => postMessage({ type: 'error', msg: 'Pyodide failed to load: ' + err }));

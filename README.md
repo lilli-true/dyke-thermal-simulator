@@ -50,7 +50,7 @@ python -m http.server 8000
 # open http://localhost:8000
 ```
 
-(It will not work from `file://` because the worker fetches the Python files in `solver/`.)
+(It will not work from `file://` because the worker fetches `solver.py`.)
 
 **Locally (solver only):**
 
@@ -82,7 +82,7 @@ cell of `verification.ipynb`). Without recharge (untick "Enable recharge events"
 
 ## Verification
 
-`verification.ipynb` (saved with outputs) imports the `solver` package, the same code the web worker loads, and compares
+`verification.ipynb` (saved with outputs) imports `solver.py`, the same code the web worker loads, and compares
 it with the analytical erf solution for a thick vertical dyke cooling in a homogeneous medium. It reports RMSE and
 maximum error, convergence with grid spacing (observed order about 2.9 on the coarse grids) and with time step
 (observed order about 0.96, first order as expected for backward Euler), the adaptive-step behaviour, and discusses
@@ -92,11 +92,11 @@ limitations.
 
 | file | purpose |
 |---|---|
-| `solver/` | **the numerical solver** as a small Python package: `parameters.py`, `grid.py`, `operators.py`, `geometry.py`, `timestepping.py`, `driver.py` (+ `web.py` glue). Start with `solver/WALKTHROUGH.md` |
-| `solver/WALKTHROUGH.md` | step-by-step explanation of what the solver does (for presenting) |
-| `solver/walkthrough.ipynb` | runnable demos of each idea: grid, operator, initial state, time steps, stability, adaptive steps |
+| `solver.py` | **the numerical solver**, a single standalone Python file in seven numbered sections: parameters, grid, operators, geometry, time stepping, driver (`simulate`), browser glue |
+| `SOLVER_WALKTHROUGH.md` | step-by-step explanation of what the solver does (for presenting) |
+| `solver_walkthrough.ipynb` | runnable demos of each idea: grid, operator, initial state, time steps, stability, adaptive steps |
 | `index.html`, `app.js` | browser user interface |
-| `worker.js` | Web Worker that loads Pyodide and runs the `solver` package |
+| `worker.js` | Web Worker that loads Pyodide and runs `solver.py` |
 | `verification.ipynb` | analytical verification with outputs |
 | `requirements.txt` | Python dependencies for the solver and notebook |
 | `.github/workflows/pages.yml` | GitHub Actions workflow that deploys the site to GitHub Pages |
@@ -104,8 +104,8 @@ limitations.
 
 ## Deployment
 
-Settings > Pages > Source: **GitHub Actions**. The workflow copies `index.html`, `app.js`, `worker.js` and the `solver/*.py`
-modules into a site folder and deploys it on every push to `main`. The solver exists once in the repository, so the
+Settings > Pages > Source: **GitHub Actions**. The workflow copies `index.html`, `app.js`, `worker.js` and `solver.py`
+into a site folder and deploys it on every push to `main`. The solver exists once in the repository, so the
 notebooks and the website always test and run the same code.
 
 Dependency versions in the browser: Pyodide 0.26.4 (jsDelivr CDN) with its bundled NumPy 1.26.4 and SciPy 1.12.0.

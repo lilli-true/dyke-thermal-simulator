@@ -1,19 +1,20 @@
 # Solver walkthrough (for the presentation)
 
-This folder is the numerical engine of the app. It is plain Python (NumPy + SciPy) with no web code, so it can be
-imported, tested and explained on its own. The browser runs exactly these files through Pyodide.
+`solver.py` is the numerical engine of the app. It is one plain-Python file (NumPy + SciPy) with no web code in
+the numerics, so it can be imported, tested and explained on its own. The browser runs exactly this file through Pyodide.
 
-```
-solver/
-  parameters.py    constants, rock table, default scenario
-  grid.py          the stretched (non-uniform) grid
-  operators.py     finite-difference Laplacian + boundary conditions  -> a sparse matrix L
-  geometry.py      dyke / chamber / plume masks and the initial temperature
-  timestepping.py  explicit / implicit / Crank-Nicolson stepper, stability limit, recharge schedule
-  driver.py        simulate(): the time loop with ADAPTIVE steps
-  web.py           JSON glue for the browser (not part of the numerics)
-  walkthrough.ipynb  runnable demos of every idea below (open this while presenting)
-```
+| section of `solver.py` | what it does |
+|---|---|
+| §1 parameters | constants, rock table, default scenario |
+| §2 grid | the stretched (non-uniform) grid |
+| §3 operators | finite-difference Laplacian + boundary conditions -> a sparse matrix `L` |
+| §4 geometry | dyke / chamber / plume masks and the initial temperature |
+| §5 time stepping | explicit / implicit / Crank-Nicolson stepper, stability limit, recharge schedule |
+| §6 driver | `simulate()`: the time loop with ADAPTIVE steps |
+| §7 browser glue | JSON in/out for the web page (not part of the numerics) |
+
+Companions: `solver_walkthrough.ipynb` (runnable demos of every idea below, open it while presenting) and
+`verification.ipynb` (comparison with an analytical solution).
 
 **One-sentence summary:** *we discretise the 2D heat equation on a stretched grid with finite differences, which turns
 it into one big sparse linear system per time step, and we solve that system implicitly with an adaptive time step so
@@ -21,7 +22,7 @@ the model can run from days-to-years near the dyke to hundreds of thousands of y
 
 ---
 
-## 1. The problem (parameters.py)
+## 1. The problem (solver.py §1)
 
 Heat conduction in rock, with a source for magma recharge:
 
@@ -39,7 +40,7 @@ dT/dt = kappa * ( d2T/dx2 + d2T/dz2 )  +  S(x, z, t)
 That is why implicit methods work well and why the time scale is set by `L^2 / kappa` (a 200 m dyke cools in
 ~1 kyr, a 10 km-wide chamber in several hundred kyr).
 
-## 2. Space: the stretched grid (grid.py)
+## 2. Space: the stretched grid (solver.py §2)
 
 * Temperature is stored at grid **nodes** in an array `T[iz, ix]`; flattened row by row, `index = iz*nx + ix`.
 * **Spatial gradient:** uniform fine spacing (0.2 km) in a core region around the chamber and dyke; outside it the
@@ -51,7 +52,7 @@ That is why implicit methods work well and why the time scale is set by `L^2 / k
 **Talking point:** a uniform 0.2 km grid over the whole domain would need 150 x 100 nodes; the stretched grid
 saves roughly a third of the unknowns, and the saving grows if the domain is enlarged.
 
-## 3. Space: the finite-difference Laplacian (operators.py)
+## 3. Space: the finite-difference Laplacian (solver.py §3)
 
 Replace derivatives by differences between neighbouring nodes. On a non-uniform grid, for a node with left gap `hm` and
 right gap `hp`:
@@ -73,7 +74,7 @@ sparse matrix; `build_operator` combines the x and z parts with Kronecker produc
 **Talking point:** this is the same finite-difference idea as the course notebook, only (a) in 2D, (b) on a
 non-uniform grid, (c) assembled as a sparse matrix so we can solve implicitly.
 
-## 4. The initial condition (geometry.py)
+## 4. The initial condition (solver.py §4)
 
 * Masks say whether a point is inside the dyke (a rotated rectangle: distance *along* and *across* the dyke axis
   from its base), the chamber (an ellipse) or the plume source.
@@ -82,7 +83,7 @@ non-uniform grid, (c) assembled as a sparse matrix so we can solve implicitly.
 * The chamber is painted over the dyke where they overlap.
 * `weighted_mean` gives the area-weighted chamber and dyke mean temperatures plotted in the app.
 
-## 5. Time: three schemes in one formula (timestepping.py)
+## 5. Time: three schemes in one formula (solver.py §5)
 
 After discretising space we have `dT/dt = M T + s` with `M = kappa L`. One time step of size `dt` is the theta method:
 
@@ -108,7 +109,7 @@ After discretising space we have `dT/dt = M T + s` with `M = kappa L`. One time 
 **Demo:** in the app choose *Explicit* and *Fixed dt* above the limit: the red "numerically unstable" banner appears
 and the solution explodes. Return to *Implicit* with the same dt: smooth and correct.
 
-## 6. Recharge by a plume (timestepping.py, geometry.py)
+## 6. Recharge by a plume (solver.py §5, solver.py §4)
 
 During an event the source term pulls the chamber (and the optional feeder conduit below it) toward the recharge magma:
 
@@ -124,7 +125,7 @@ solve stable even for fast mixing. Each event closes a fraction `1 - exp(-lam * 
 * `RechargeSchedule.limit_dt` shortens a step so it **ends exactly on an event boundary**; the source is therefore
   never switched on/off mid-step, and a different matrix (with source) is used while an event is active.
 
-## 7. The time loop and adaptive steps (driver.py)
+## 7. The time loop and adaptive steps (solver.py §6)
 
 `simulate()` runs in six blocks (numbered in the source): grid -> operator -> initial state -> recharge ->
 choose scheme -> loop. The loop:
@@ -146,7 +147,7 @@ implicit run would need 400,000 steps.
 
 ## 8. Checking it is right (verification.ipynb in the repo root)
 
-The same package is compared with the exact erf solution for a thick vertical dyke cooling in a uniform rock:
+The same file (`solver.py`) is compared with the exact erf solution for a thick vertical dyke cooling in a uniform rock:
 RMSE ~0.1 deg C on a 900 deg C contrast; the error falls ~second-order with grid spacing and **first order** with time
 step (as expected for backward Euler). See the notebook for the plots and the discussion of limits.
 

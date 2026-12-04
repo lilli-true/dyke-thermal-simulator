@@ -27,9 +27,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir _site
-          cp index.html app.js worker.js _site/
-          mkdir _site/solver
-          cp solver/*.py _site/solver/
+          cp index.html app.js worker.js solver.py _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5
